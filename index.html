@@ -1,0 +1,190 @@
+Khuc xa anh sang.txt
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Thí nghiệm ảo: Khúc xạ ánh sáng</title>
+<style>
+  body { font-family: Arial; margin: 10px; }
+  #container { display: flex; gap: 20px; align-items: flex-start; }
+  #controls { width: 300px; }
+  canvas { border: 1px solid #000; background: #f6f6f6; }
+  label { display:block; margin-top:8px; }
+</style>
+</head>
+<body>
+<h2>Thí nghiệm ảo: Khúc xạ ánh sáng (Lớp 9)</h2>
+<div id="container">
+  <div id="controls">
+    <label>Góc tới (°): </label>
+    <input type="number" id="angleInput" min="0" max="89.9" step="0.1" value="30"><br>
+
+    <label>Chiết suất môi trường 1:</label>
+    <select id="n1">
+      <option value="1.00" data-color="#ffffff">Không khí (1.00)</option>
+      <option value="1.33" data-color="#aee2ff">Nước (1.33)</option>
+      <option value="1.50" data-color="#ffd8a8">Thủy tinh (1.50)</option>
+      <option value="1.49" data-color="#f8c8dc">Nhựa acrylic (1.49)</option>
+    </select>
+
+    <label>Chiết suất môi trường 2:</label>
+    <select id="n2">
+      <option value="1.33" data-color="#aee2ff">Nước (1.33)</option>
+      <option value="1.00" data-color="#ffffff">Không khí (1.00)</option>
+      <option value="1.50" data-color="#ffd8a8">Thủy tinh (1.50)</option>
+      <option value="1.49" data-color="#f8c8dc">Nhựa acrylic (1.49)</option>
+    </select>
+
+    <p><b>Kết quả đo:</b></p>
+    <p>Góc tới i = <span id="i_val">30</span>°</p>
+    <p>Góc khúc xạ r = <span id="r_val"></span>°</p>
+  </div>
+
+  <canvas id="simCanvas" width="900" height="600"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById('simCanvas');
+const ctx = canvas.getContext('2d');
+let dragging = false;
+let angleIncidence = 30;
+
+function degToRad(d){ return d * Math.PI/180; }
+function radToDeg(r){ return r * 180/Math.PI; }
+
+function drawProtractor(cx, cy, radius){
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = '#222'; ctx.lineWidth = 1; ctx.fillStyle='#222'; ctx.font='12px Arial';
+  ctx.beginPath(); ctx.arc(0,0,radius,0,Math.PI*2); ctx.stroke();
+  for(let d=0; d<360; d+=2){
+    const a = degToRad(d-90); // 0 at normal up
+    const len = d%10===0?12:6;
+    const x1 = radius*Math.cos(a), y1 = radius*Math.sin(a);
+    const x2 = (radius-len)*Math.cos(a), y2=(radius-len)*Math.sin(a);
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+    if(d%30===0){
+      const lx=(radius-28)*Math.cos(a), ly=(radius-28)*Math.sin(a);
+      // label within quadrant 0..90
+      const q = d%90;
+      ctx.fillText(String(q), lx, ly);
+    }
+  }
+  ctx.restore();
+}
+
+function drawArrow(x1,y1,x2,y2){
+  const ang = Math.atan2(y2-y1,x2-x1);
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x2,y2);
+  ctx.lineTo(x2-12*Math.cos(ang-Math.PI/6), y2-12*Math.sin(ang-Math.PI/6));
+  ctx.lineTo(x2-12*Math.cos(ang+Math.PI/6), y2-12*Math.sin(ang+Math.PI/6));
+  ctx.closePath(); ctx.fill();
+}
+
+function normalize(a){ while(a<0) a+=Math.PI*2; while(a>=Math.PI*2) a-=Math.PI*2; return a; }
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const cx = 450; const boundaryY = 300;
+  // media
+  const n1 = parseFloat(document.getElementById('n1').value);
+  const n2 = parseFloat(document.getElementById('n2').value);
+  const color1 = document.querySelector('#n1 option:checked').dataset.color;
+  const color2 = document.querySelector('#n2 option:checked').dataset.color;
+  ctx.fillStyle = color1; ctx.fillRect(0,0,canvas.width,boundaryY);
+  ctx.fillStyle = color2; ctx.fillRect(0,boundaryY,canvas.width,canvas.height-boundaryY);
+
+  // boundary
+  ctx.beginPath(); ctx.moveTo(0,boundaryY); ctx.lineTo(canvas.width,boundaryY); ctx.strokeStyle='#000'; ctx.lineWidth=2; ctx.stroke();
+
+  // P and Q outside protractor
+  ctx.fillStyle='black'; ctx.font='16px Arial';
+  ctx.fillText('P', cx-320, boundaryY-6);
+  ctx.fillText('Q', cx+320, boundaryY-6);
+
+  // Normal NN' (dashed)
+  ctx.setLineDash([6,6]); ctx.beginPath(); ctx.moveTo(cx,boundaryY-350); ctx.lineTo(cx,boundaryY+350); ctx.strokeStyle='#0077CC'; ctx.lineWidth=2; ctx.stroke(); ctx.setLineDash([]);
+  // N and N' in blue boxes
+  ctx.strokeStyle='#0077CC'; ctx.lineWidth=2; ctx.fillStyle='black';
+  const box=26;
+  const nTopY = boundaryY-350 + 14; const nBotY = boundaryY+350 -14;
+  ctx.strokeRect(cx-30-box/2, nTopY-box/2, box, box); ctx.fillText('N', cx - 25, boundaryY - 240);
+  ctx.strokeRect(cx-30-box/2, nBotY-box/2, box, box); ctx.fillText("N'", cx - 25, boundaryY + 260);
+
+  // center I
+  ctx.beginPath(); ctx.arc(cx,boundaryY,4,0,Math.PI*2); ctx.fillStyle='black'; ctx.fill(); ctx.fillText('I', cx+10, boundaryY-12);
+
+  // compute refraction
+  const iRad = angleIncidence * Math.PI/180;
+  const sinr = n1/n2 * Math.sin(iRad);
+  let rRad=0; let TIR=false;
+  if(Math.abs(sinr)<=1) rRad = Math.asin(sinr); else TIR=true;
+  document.getElementById('r_val').innerText = TIR? 'TIR' : (rRad*180/Math.PI).toFixed(1);
+
+  // draw rays (longer than protractor)
+  const len=250;
+  const sx = cx - len*Math.sin(iRad); const sy = boundaryY - len*Math.cos(iRad);
+  ctx.strokeStyle='red'; ctx.fillStyle='red'; ctx.lineWidth=4;
+  drawArrow(sx,sy,cx,boundaryY); // incident
+  // mark S at start
+  ctx.fillStyle='black'; ctx.fillText('S', sx-12, sy-8);
+
+  let rx, ry;
+  if(!TIR){ rx = cx + len*Math.sin(rRad); ry = boundaryY + len*Math.cos(rRad); drawArrow(cx,boundaryY, rx, ry); ctx.fillText('R', rx+8, ry+10); }
+  else { rx = cx + len*Math.sin(iRad); ry = boundaryY - len*Math.cos(iRad); drawArrow(cx,boundaryY, rx, ry); ctx.fillText('R', rx+8, ry+10); }
+
+  // draw protractor
+  drawProtractor(cx,boundaryY,200);
+
+  // --- draw arcs correctly ---
+  // incident: arc from normal pointing up (-90deg) to incident ray; draw on upper half
+  const normalUp = normalize(-Math.PI/2);
+  const incAngle = normalize(Math.atan2(sy-boundaryY, sx-cx));
+  // compute delta clockwise from normalUp to incAngle
+  let deltaI = (incAngle - normalUp + 2*Math.PI) % (2*Math.PI);
+  if(deltaI > Math.PI) deltaI -= 2*Math.PI; // pick shortest
+  const endI = normalUp + deltaI;
+  // draw arc (choose direction so arc lies outside center)
+  ctx.beginPath(); ctx.strokeStyle='black'; ctx.lineWidth=2;
+  const anticlockwiseI = deltaI < 0;
+  ctx.arc(cx,boundaryY,50, normalUp, endI, anticlockwiseI);
+  ctx.stroke();
+  const midI = normalUp + deltaI/2;
+  ctx.fillStyle='black'; ctx.font='18px Arial'; ctx.fillText('i', cx + 70*Math.cos(midI), boundaryY + 70*Math.sin(midI));
+
+  // refracted: arc from normal pointing down (+90deg) to refracted ray; draw on lower half
+  const normalDown = normalize(Math.PI/2);
+  const refAngle = normalize(Math.atan2(ry-boundaryY, rx-cx));
+  let deltaR = (refAngle - normalDown + 2*Math.PI) % (2*Math.PI);
+  if(deltaR > Math.PI) deltaR -= 2*Math.PI;
+  const endR = normalDown + deltaR;
+  ctx.beginPath(); ctx.strokeStyle='black'; ctx.lineWidth=3;
+  const anticlockwiseR = deltaR < 0;
+  ctx.arc(cx,boundaryY,50, normalDown, endR, anticlockwiseR);(cx,boundaryY,58, normalDown, endR, anticlockwiseR);
+  ctx.stroke();
+  const midR = normalDown + deltaR/2;
+  ctx.fillStyle='black'; ctx.font='18px Arial'; ctx.fillText('r', cx + 70*Math.cos(midR), boundaryY + 70*Math.sin(midR));
+}
+
+// initial draw
+draw();
+
+// controls
+angleInput.addEventListener('input', e => { angleIncidence = parseFloat(e.target.value); document.getElementById('i_val').innerText = angleIncidence; draw(); });
+document.getElementById('n1').addEventListener('change', draw); document.getElementById('n2').addEventListener('change', draw);
+
+// mouse drag
+canvas.addEventListener('mousedown', e=>{ dragging=true; });
+canvas.addEventListener('mouseup', e=>{ dragging=false; });
+canvas.addEventListener('mouseleave', e=>{ dragging=false; });
+canvas.addEventListener('mousemove', e=>{
+  if(!dragging) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left; const y = e.clientY - rect.top;
+  const cx = 450; const boundaryY = 300;
+  const dx = x - cx; const dy = boundaryY - y; let ang = Math.atan2(dx, dy) * 180/Math.PI; if(ang<0) ang = -ang; if(ang>89.9) ang=89.9; angleIncidence = ang; document.getElementById('angleInput').value = ang.toFixed(1); document.getElementById('i_val').innerText = ang.toFixed(1); draw();
+});
+</script>
+</body>
+</html>
